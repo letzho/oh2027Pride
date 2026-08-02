@@ -1,0 +1,62 @@
+.panel {
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--stage-color);
+  border-radius: 10px;
+  background: rgba(6, 12, 24, 0.96);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 0 16px var(--stage-glow);
+  animation: slideUp 0.2s ease-out;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.icon {
+  font-size: 1rem;
+  filter: drop-shadow(0 0 6px var(--stage-color));
+}
+
+.year {
+  display: block;
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  color: var(--stage-color);
+}
+
+.label {
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #f0f4ff;
+}
+
+.title {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(240, 244, 255, 0.9);
+  margin: 0 0 0.3rem;
+}
+
+.intro {
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: rgba(220, 230, 255, 0.92);
+  margin: 0 0 0.25rem;
+}
+
+.detail {
+  font-size: 0.68rem;
+  line-height: 1.4;
+  color: rgba(180, 195, 230, 0.75);
+  margin: 0;
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}

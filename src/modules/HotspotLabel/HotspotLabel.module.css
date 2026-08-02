@@ -1,0 +1,49 @@
+.label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  background: rgba(8, 14, 28, 0.88);
+  backdrop-filter: blur(8px);
+  white-space: nowrap;
+  transition: all 0.3s ease;
+  z-index: 10;
+  font-size: 0.6rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: rgba(220, 230, 255, 0.85);
+  pointer-events: auto;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.label.right {
+  transform: translate(0, -50%);
+}
+
+.label.left {
+  transform: translate(-100%, -50%);
+}
+
+.label.active {
+  border-color: var(--stage-color);
+  color: var(--stage-color);
+  box-shadow:
+    0 0 12px var(--stage-glow),
+    inset 0 0 8px color-mix(in srgb, var(--stage-color) 8%, transparent);
+}
+
+.icon {
+  font-size: 0.8rem;
+  filter: drop-shadow(0 0 4px var(--stage-color));
+}
+
+@media (max-width: 768px) {
+  .label {
+    padding: 0.25rem 0.4rem;
+    font-size: 0.55rem;
+  }
+}

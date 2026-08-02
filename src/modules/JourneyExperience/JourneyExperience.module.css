@@ -1,0 +1,71 @@
+.experience {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 390px;
+  padding: 0.6rem 0.85rem;
+}
+
+.backBtn {
+  padding: 0.45rem 0.75rem;
+  border: 1px solid rgba(0, 212, 255, 0.25);
+  border-radius: 8px;
+  background: rgba(8, 14, 28, 0.6);
+  color: #00d4ff;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.profileMeta {
+  text-align: right;
+}
+
+.profileMeta strong {
+  display: block;
+  font-size: 0.8rem;
+  color: #f0f4ff;
+}
+
+.profileMeta span {
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(0, 212, 255, 0.6);
+}
+
+.arSection {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 390px;
+}
+
+.hint {
+  text-align: center;
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+  color: rgba(200, 210, 240, 0.4);
+  padding: 0.4rem 0.85rem 0.6rem;
+}
+
+@media (max-width: 768px) {
+  .topBar,
+  .arSection {
+    max-width: 100%;
+  }
+
+  .experience {
+    min-height: 100dvh;
+  }
+}

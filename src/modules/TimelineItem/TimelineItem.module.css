@@ -1,0 +1,103 @@
+.item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 1rem;
+  padding: 1.25rem 0;
+  opacity: 0.45;
+  transition: opacity 0.4s ease;
+}
+
+.item.active {
+  opacity: 1;
+}
+
+.marker {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 0.25rem;
+}
+
+.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  background: rgba(8, 14, 28, 0.8);
+  font-size: 0.9rem;
+  transition: all 0.4s ease;
+}
+
+.item.active .icon {
+  border-color: var(--stage-color);
+  box-shadow:
+    0 0 16px var(--stage-glow),
+    inset 0 0 8px color-mix(in srgb, var(--stage-color) 15%, transparent);
+  animation: markerGlow 2s ease-in-out infinite;
+}
+
+@keyframes markerGlow {
+  0%, 100% {
+    box-shadow: 0 0 12px var(--stage-glow);
+  }
+  50% {
+    box-shadow:
+      0 0 20px var(--stage-glow),
+      0 0 36px color-mix(in srgb, var(--stage-glow) 40%, transparent);
+  }
+}
+
+.content {
+  border-left: 2px solid rgba(255, 255, 255, 0.06);
+  padding-left: 1.25rem;
+  transition: border-color 0.4s ease;
+}
+
+.item.active .content {
+  border-left-color: var(--stage-color);
+}
+
+.year {
+  display: block;
+  font-size: 0.7rem;
+  letter-spacing: 0.15em;
+  color: var(--stage-color);
+  margin-bottom: 0.35rem;
+  text-shadow: 0 0 8px var(--stage-glow);
+}
+
+.title {
+  font-size: 0.85rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #f0f4ff;
+  margin: 0 0 0.5rem;
+}
+
+.intro {
+  font-size: 0.95rem;
+  line-height: 1.65;
+  color: rgba(220, 230, 255, 0.85);
+  margin: 0 0 0.5rem;
+}
+
+.detail {
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: rgba(180, 195, 230, 0.55);
+  margin: 0;
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: max-height 0.5s ease, opacity 0.4s ease, margin 0.4s ease;
+}
+
+.detailVisible {
+  max-height: 200px;
+  opacity: 1;
+  margin-top: 0.5rem;
+}
