@@ -222,14 +222,6 @@
   color: #fca5a5;
 }
 
-.tip {
-  margin: 0.85rem 0 0;
-  text-align: center;
-  font-size: 0.65rem;
-  color: rgba(200, 210, 240, 0.35);
-  line-height: 1.4;
-}
-
 @media (max-width: 768px) {
   .scanner {
     max-width: 100%;

@@ -4,7 +4,7 @@ An interactive Vite + React web app that lets visitors explore an entrepreneur's
 
 ## Features
 
-- **WebAR Shape Scanner** — Turn on camera; OpenCV.js detects triangle, rectangle, or circle shapes in real time
+- **WebAR Shape Scanner** — Turn on camera; built-in shape detection finds triangle, rectangle, or circle in real time (no external download)
 - **Shape → Founder mapping**:
   - △ Triangle → Marcus Chen
   - ▭ Rectangle → Arjun Patel
@@ -19,8 +19,6 @@ An interactive Vite + React web app that lets visitors explore an entrepreneur's
 2. Hold a **bold printed or drawn shape** (triangle, rectangle, or circle) in view
 3. When detected, an AR popup shows the founder — click **Enter AR Journey**
 4. Hover body zones to explore Vision → Impact
-
-> Works best with high-contrast shapes on white paper, good lighting, and a steady hand.
 
 ## Modular Structure
 

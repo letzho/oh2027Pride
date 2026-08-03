@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SHAPE_ORDER, SHAPE_TARGETS } from '../../data/shapeProfiles';
-import { detectShapeFromFrame, loadOpenCv } from './shapeDetector';
+import { detectShapeFromFrame } from './shapeDetector';
 import ARProfilePopup from '../ARProfilePopup';
 import styles from './CameraScanner.module.css';
 
 const HOLD_FRAMES = 8;
+const DETECT_EVERY = 3;
 
 export default function CameraScanner({ onProfileSelect }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
   const rafRef = useRef(null);
-  const cvRef = useRef(null);
   const holdRef = useRef({ shape: null, count: 0 });
   const pausedRef = useRef(false);
+  const frameRef = useRef(0);
 
   const [cameraOn, setCameraOn] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -34,32 +35,35 @@ export default function CameraScanner({ onProfileSelect }) {
   const runDetection = useCallback(() => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
-    const cv = cvRef.current;
 
-    if (!video || !canvas || !cv || video.readyState < 2 || pausedRef.current) {
+    if (!video || !canvas || video.readyState < 2 || pausedRef.current) {
       rafRef.current = requestAnimationFrame(runDetection);
       return;
     }
 
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(video, 0, 0);
+    frameRef.current += 1;
 
-    const shape = detectShapeFromFrame(cv, canvas);
+    if (frameRef.current % DETECT_EVERY === 0) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(video, 0, 0);
 
-    if (shape && shape === holdRef.current.shape) {
-      holdRef.current.count += 1;
-    } else {
-      holdRef.current = { shape, count: shape ? 1 : 0 };
-    }
+      const shape = detectShapeFromFrame(canvas);
 
-    if (holdRef.current.count >= HOLD_FRAMES && shape) {
-      setDetectedShape(shape);
-      setFoundShapes((prev) => (prev.includes(shape) ? prev : [...prev, shape]));
-      setActivePopup(SHAPE_TARGETS[shape]);
-      pausedRef.current = true;
-      holdRef.current = { shape: null, count: 0 };
+      if (shape && shape === holdRef.current.shape) {
+        holdRef.current.count += 1;
+      } else {
+        holdRef.current = { shape, count: shape ? 1 : 0 };
+      }
+
+      if (holdRef.current.count >= HOLD_FRAMES && shape) {
+        setDetectedShape(shape);
+        setFoundShapes((prev) => (prev.includes(shape) ? prev : [...prev, shape]));
+        setActivePopup(SHAPE_TARGETS[shape]);
+        pausedRef.current = true;
+        holdRef.current = { shape: null, count: 0 };
+      }
     }
 
     rafRef.current = requestAnimationFrame(runDetection);
@@ -70,12 +74,8 @@ export default function CameraScanner({ onProfileSelect }) {
     setLoading(true);
 
     try {
-      if (!cvRef.current) {
-        cvRef.current = await loadOpenCv();
-      }
-
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
 
@@ -87,9 +87,14 @@ export default function CameraScanner({ onProfileSelect }) {
       setCameraOn(true);
       setScanning(true);
       holdRef.current = { shape: null, count: 0 };
+      frameRef.current = 0;
       rafRef.current = requestAnimationFrame(runDetection);
     } catch (err) {
-      setError(err.message || 'Camera access denied. Please allow camera permission.');
+      setError(
+        err.name === 'NotAllowedError'
+          ? 'Camera access denied. Please allow camera permission in your browser settings.'
+          : err.message || 'Could not start camera.',
+      );
     } finally {
       setLoading(false);
     }
@@ -186,7 +191,7 @@ export default function CameraScanner({ onProfileSelect }) {
       <div className={styles.controls}>
         {!cameraOn ? (
           <button type="button" className={styles.camBtn} onClick={startCamera} disabled={loading}>
-            {loading ? 'Loading CV Engine…' : '▶ Turn On Camera'}
+            {loading ? 'Starting camera…' : '▶ Turn On Camera'}
           </button>
         ) : (
           <button type="button" className={styles.stopBtn} onClick={stopCamera}>
@@ -194,10 +199,6 @@ export default function CameraScanner({ onProfileSelect }) {
           </button>
         )}
       </div>
-
-      <p className={styles.tip}>
-        Tip: Print or draw a bold triangle, rectangle, or circle on paper and hold it in view
-      </p>
     </section>
   );
 }
