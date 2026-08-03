@@ -116,20 +116,13 @@ function classifyOpenCVContours(cv, contours) {
     const approx = new cv.Mat();
     cv.approxPolyDP(contour, approx, 0.04 * peri, true);
     const vertices = approx.rows;
+    const points = getPoints(approx);
+    const circularity = peri > 0 ? (4 * Math.PI * area) / (peri * peri) : 0;
 
-    let shape = null;
-    if (vertices === 3) {
-      shape = 'triangle';
-    } else if (vertices === 4) {
-      shape = isRectanglePoints(getPoints(approx)) ? 'rectangle' : null;
-    } else if (vertices >= 5) {
-      const circularity = (4 * Math.PI * area) / (peri * peri);
-      if (circularity > 0.68) shape = 'circle';
-    }
-
+    const classified = classifyByFeatures({ vertices, circularity, points, area });
     approx.delete();
 
-    if (shape) results.push({ shape, area });
+    if (classified) results.push(classified);
   }
 
   return results;
@@ -180,15 +173,16 @@ function detectFromEdges(binary, w, h) {
 
     const peri = polygonPerimeter(contour);
     const simplified = simplifyRDP(contour, Math.max(4, peri * 0.04));
-    const verts = simplified.length;
     const circularity = peri > 0 ? (4 * Math.PI * area) / (peri * peri) : 0;
 
-    let shape = null;
-    if (verts === 3) shape = 'triangle';
-    else if (verts === 4 && isRectanglePoints(simplified)) shape = 'rectangle';
-    else if (verts >= 5 && circularity > 0.65) shape = 'circle';
+    const classified = classifyByFeatures({
+      vertices: simplified.length,
+      circularity,
+      points: simplified,
+      area,
+    });
 
-    if (shape) results.push({ shape, area });
+    if (classified) results.push(classified);
   }
 
   return results;
@@ -211,25 +205,63 @@ function detectFromFilledBlobs(binary, w, h) {
 
       const peri = polygonPerimeter(blob.boundary);
       const simplified = simplifyRDP(blob.boundary, Math.max(4, peri * 0.05));
-      const verts = simplified.length;
       const circularity = peri > 0 ? (4 * Math.PI * blob.area) / (peri * peri) : 0;
+      const aspect = Math.min(blob.width, blob.height) / Math.max(blob.width, blob.height);
 
-      let shape = null;
-      if (verts === 3) shape = 'triangle';
-      else if (verts === 4 || (fillRatio > 0.72 && blob.width > 25 && blob.height > 25)) {
-        shape = verts === 4 && !isRectanglePoints(simplified) ? null : 'rectangle';
-      } else if (circularity > 0.72) shape = 'circle';
+      const classified = classifyByFeatures({
+        vertices: simplified.length,
+        circularity,
+        points: simplified,
+        area: blob.area,
+        fillRatio,
+        aspect,
+      });
 
-      if (shape) results.push({ shape, area: blob.area });
+      if (classified) results.push(classified);
     }
   }
 
   return results;
 }
 
+/**
+ * Classify shape — circle checked FIRST to avoid round blobs being called rectangles.
+ */
+function classifyByFeatures({ vertices, circularity, points, area, fillRatio = 0, aspect = 1 }) {
+  const roundScore = circularity + (aspect > 0.7 ? 0.1 : 0);
+
+  // 1. Circle — round boundary or many vertices with high circularity
+  if (circularity > 0.58 || (vertices >= 6 && roundScore > 0.62)) {
+    return { shape: 'circle', area, confidence: Math.min(circularity, 1) };
+  }
+
+  // 2. Triangle — exactly 3 corners
+  if (vertices === 3) {
+    return { shape: 'triangle', area, confidence: 0.85 };
+  }
+
+  // 3. Rectangle — 4 corners with ~90° angles, must NOT be round
+  if (vertices === 4 && isRectanglePoints(points) && circularity < 0.72) {
+    return { shape: 'rectangle', area, confidence: 0.8 };
+  }
+
+  // 4. Filled elongated blob — only if clearly non-circular (not a circle)
+  if (
+    fillRatio > 0.65
+    && circularity < 0.52
+    && aspect < 0.82
+    && vertices >= 4
+    && vertices <= 6
+  ) {
+    return { shape: 'rectangle', area, confidence: 0.55 };
+  }
+
+  return null;
+}
+
 function pickBestShape(results) {
   if (!results.length) return null;
-  results.sort((a, b) => b.area - a.area);
+  results.sort((a, b) => b.confidence * b.area - a.confidence * a.area);
   return results[0].shape;
 }
 
@@ -439,7 +471,7 @@ function polygonPerimeter(pts) {
 }
 
 function isRectanglePoints(pts) {
-  if (pts.length !== 4) return pts.length >= 4 && pts.length <= 6;
+  if (pts.length !== 4) return false;
 
   const angles = [];
   for (let i = 0; i < 4; i += 1) {
