@@ -1,73 +1,363 @@
-const ANALYSIS_W = 320;
-const ANALYSIS_H = 240;
-const MIN_AREA = 600;
+const ANALYSIS_W = 400;
+const ANALYSIS_H = 300;
 
 let scratchCanvas = null;
+let cvPromise = null;
 
-/**
- * Lightweight shape detector — no external libraries, instant on mobile.
- * Analyses a downscaled video frame: triangle (3 verts), rectangle (4), circle (high circularity).
- */
-export function detectShapeFromFrame(sourceCanvas) {
+/** Preload OpenCV in background — never blocks the camera button */
+export function preloadOpenCv() {
+  if (globalThis.cv?.Mat) return Promise.resolve(globalThis.cv);
+  if (cvPromise) return cvPromise;
+
+  cvPromise = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('OpenCV load timeout')), 25000);
+
+    const onReady = () => {
+      clearTimeout(timeout);
+      resolve(globalThis.cv);
+    };
+
+    if (globalThis.cv?.Mat) {
+      onReady();
+      return;
+    }
+
+    const existing = document.querySelector('script[data-opencv]');
+    if (existing) {
+      globalThis.cv = globalThis.cv || {};
+      globalThis.cv.onRuntimeInitialized = onReady;
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://docs.opencv.org/4.7.0/opencv.js';
+    script.async = true;
+    script.dataset.opencv = 'true';
+    script.onload = () => {
+      globalThis.cv.onRuntimeInitialized = onReady;
+    };
+    script.onerror = () => {
+      clearTimeout(timeout);
+      reject(new Error('OpenCV failed to load'));
+    };
+    document.head.appendChild(script);
+  }).catch((err) => {
+    cvPromise = null;
+    throw err;
+  });
+
+  return cvPromise;
+}
+
+/** Main entry — OpenCV when ready, otherwise edge + blob fallback */
+export function detectShapeFromFrame(sourceCanvas, cv = null) {
   if (!sourceCanvas?.width || !sourceCanvas?.height) return null;
 
-  if (!scratchCanvas) {
-    scratchCanvas = document.createElement('canvas');
+  const frame = cropToScanZone(sourceCanvas);
+  if (cv?.Mat) {
+    const result = detectWithOpenCV(cv, frame);
+    if (result) return result;
   }
+  return detectWithFallback(frame);
+}
+
+function cropToScanZone(sourceCanvas) {
+  if (!scratchCanvas) scratchCanvas = document.createElement('canvas');
+
+  const sw = sourceCanvas.width;
+  const sh = sourceCanvas.height;
+  const marginX = sw * 0.12;
+  const marginY = sh * 0.14;
+  const cw = sw - marginX * 2;
+  const ch = sh - marginY * 2;
+
   scratchCanvas.width = ANALYSIS_W;
   scratchCanvas.height = ANALYSIS_H;
-
   const ctx = scratchCanvas.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(sourceCanvas, 0, 0, ANALYSIS_W, ANALYSIS_H);
+  ctx.drawImage(sourceCanvas, marginX, marginY, cw, ch, 0, 0, ANALYSIS_W, ANALYSIS_H);
+  return scratchCanvas;
+}
 
-  const { data } = ctx.getImageData(0, 0, ANALYSIS_W, ANALYSIS_H);
-  const gray = new Uint8Array(ANALYSIS_W * ANALYSIS_H);
+function detectWithOpenCV(cv, canvas) {
+  const src = cv.imread(canvas);
+  const gray = new cv.Mat();
+  const blurred = new cv.Mat();
+  const edges = new cv.Mat();
+  const contours = new cv.MatVector();
+  const hierarchy = new cv.Mat();
+
+  try {
+    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+    cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
+    cv.Canny(blurred, edges, 50, 150);
+
+    cv.findContours(edges, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
+    return pickBestShape(classifyOpenCVContours(cv, contours));
+  } finally {
+    src.delete();
+    gray.delete();
+    blurred.delete();
+    edges.delete();
+    contours.delete();
+    hierarchy.delete();
+  }
+}
+
+function classifyOpenCVContours(cv, contours) {
+  const results = [];
+
+  for (let i = 0; i < contours.size(); i += 1) {
+    const contour = contours.get(i);
+    const area = cv.contourArea(contour);
+    if (area < 800) continue;
+
+    const peri = cv.arcLength(contour, true);
+    const approx = new cv.Mat();
+    cv.approxPolyDP(contour, approx, 0.04 * peri, true);
+    const vertices = approx.rows;
+
+    let shape = null;
+    if (vertices === 3) {
+      shape = 'triangle';
+    } else if (vertices === 4) {
+      shape = isRectanglePoints(getPoints(approx)) ? 'rectangle' : null;
+    } else if (vertices >= 5) {
+      const circularity = (4 * Math.PI * area) / (peri * peri);
+      if (circularity > 0.68) shape = 'circle';
+    }
+
+    approx.delete();
+
+    if (shape) results.push({ shape, area });
+  }
+
+  return results;
+}
+
+function getPoints(mat) {
+  const pts = [];
+  for (let i = 0; i < mat.rows; i += 1) {
+    pts.push({ x: mat.intPtr(i, 0)[0], y: mat.intPtr(i, 0)[1] });
+  }
+  return pts;
+}
+
+function detectWithFallback(canvas) {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const { data, width: w, height: h } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const gray = new Uint8Array(w * h);
 
   for (let i = 0; i < gray.length; i += 1) {
     const p = i * 4;
     gray[i] = (data[p] + data[p + 1] + data[p + 2]) / 3;
   }
 
-  const threshold = otsuThreshold(gray);
-  const binary = new Uint8Array(gray.length);
+  const results = [];
 
-  for (let i = 0; i < gray.length; i += 1) {
-    binary[i] = gray[i] < threshold ? 1 : 0;
+  for (const invert of [false, true]) {
+    const threshold = otsuThreshold(gray, invert);
+    const binary = new Uint8Array(gray.length);
+    for (let i = 0; i < gray.length; i += 1) {
+      binary[i] = invert ? (gray[i] > threshold ? 1 : 0) : (gray[i] < threshold ? 1 : 0);
+    }
+
+    results.push(...detectFromEdges(binary, w, h));
+    results.push(...detectFromFilledBlobs(binary, w, h));
   }
 
-  const contours = findContours(binary, ANALYSIS_W, ANALYSIS_H);
+  return pickBestShape(results);
+}
 
-  let best = null;
-  let bestArea = 0;
+function detectFromEdges(binary, w, h) {
+  const edges = sobelEdges(binary, w, h);
+  const contours = findBoundaryContours(edges, w, h);
+  const results = [];
 
   for (const contour of contours) {
     const area = polygonArea(contour);
-    if (area < MIN_AREA) continue;
+    if (area < 500) continue;
 
-    const simplified = simplifyRDP(contour, 6);
+    const peri = polygonPerimeter(contour);
+    const simplified = simplifyRDP(contour, Math.max(4, peri * 0.04));
     const verts = simplified.length;
-    const peri = polygonPerimeter(simplified);
     const circularity = peri > 0 ? (4 * Math.PI * area) / (peri * peri) : 0;
 
     let shape = null;
-    if (verts === 3) {
-      shape = 'triangle';
-    } else if (verts === 4 && isRectangle(simplified)) {
-      shape = 'rectangle';
-    } else if (verts >= 6 && circularity > 0.62) {
-      shape = 'circle';
-    }
+    if (verts === 3) shape = 'triangle';
+    else if (verts === 4 && isRectanglePoints(simplified)) shape = 'rectangle';
+    else if (verts >= 5 && circularity > 0.65) shape = 'circle';
 
-    if (shape && area > bestArea) {
-      bestArea = area;
-      best = shape;
+    if (shape) results.push({ shape, area });
+  }
+
+  return results;
+}
+
+function detectFromFilledBlobs(binary, w, h) {
+  const visited = new Uint8Array(binary.length);
+  const results = [];
+
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const idx = y * w + x;
+      if (!binary[idx] || visited[idx]) continue;
+
+      const blob = floodFill(binary, visited, w, h, x, y);
+      if (blob.area < 800) continue;
+
+      const fillRatio = blob.area / (blob.width * blob.height);
+      if (fillRatio < 0.55) continue;
+
+      const peri = polygonPerimeter(blob.boundary);
+      const simplified = simplifyRDP(blob.boundary, Math.max(4, peri * 0.05));
+      const verts = simplified.length;
+      const circularity = peri > 0 ? (4 * Math.PI * blob.area) / (peri * peri) : 0;
+
+      let shape = null;
+      if (verts === 3) shape = 'triangle';
+      else if (verts === 4 || (fillRatio > 0.72 && blob.width > 25 && blob.height > 25)) {
+        shape = verts === 4 && !isRectanglePoints(simplified) ? null : 'rectangle';
+      } else if (circularity > 0.72) shape = 'circle';
+
+      if (shape) results.push({ shape, area: blob.area });
     }
   }
 
-  return best;
+  return results;
 }
 
-function otsuThreshold(gray) {
+function pickBestShape(results) {
+  if (!results.length) return null;
+  results.sort((a, b) => b.area - a.area);
+  return results[0].shape;
+}
+
+function floodFill(binary, visited, w, h, sx, sy) {
+  const stack = [[sx, sy]];
+  let area = 0;
+  let minX = sx;
+  let maxX = sx;
+  let minY = sy;
+  let maxY = sy;
+  const pixels = [];
+
+  while (stack.length) {
+    const [x, y] = stack.pop();
+    const idx = y * w + x;
+    if (x < 0 || y < 0 || x >= w || y >= h || visited[idx] || !binary[idx]) continue;
+
+    visited[idx] = 1;
+    area += 1;
+    pixels.push({ x, y });
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+
+    stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+
+  const boundary = extractBoundary(pixels, w, h);
+  return {
+    area,
+    width: maxX - minX + 1,
+    height: maxY - minY + 1,
+    boundary: boundary.length > 8 ? boundary : pixels,
+  };
+}
+
+function extractBoundary(pixels, w, h) {
+  const set = new Set(pixels.map((p) => `${p.x},${p.y}`));
+  return pixels.filter((p) => {
+    const neighbors = [
+      `${p.x + 1},${p.y}`, `${p.x - 1},${p.y}`,
+      `${p.x},${p.y + 1}`, `${p.x},${p.y - 1}`,
+    ];
+    return neighbors.some((n) => !set.has(n));
+  });
+}
+
+function sobelEdges(binary, w, h) {
+  const edges = new Uint8Array(w * h);
+  for (let y = 1; y < h - 1; y += 1) {
+    for (let x = 1; x < w - 1; x += 1) {
+      const idx = y * w + x;
+      if (!binary[idx]) continue;
+
+      const gx =
+        -binary[idx - w - 1] + binary[idx - w + 1]
+        - 2 * binary[idx - 1] + 2 * binary[idx + 1]
+        - binary[idx + w - 1] + binary[idx + w + 1];
+      const gy =
+        -binary[idx - w - 1] - 2 * binary[idx - w] - binary[idx - w + 1]
+        + binary[idx + w - 1] + 2 * binary[idx + w] + binary[idx + w + 1];
+      const mag = Math.hypot(gx, gy);
+      edges[idx] = mag > 2.5 ? 1 : 0;
+    }
+  }
+  return edges;
+}
+
+function findBoundaryContours(binary, w, h) {
+  const visited = new Uint8Array(binary.length);
+  const contours = [];
+
+  for (let y = 1; y < h - 1; y += 1) {
+    for (let x = 1; x < w - 1; x += 1) {
+      const idx = y * w + x;
+      if (!binary[idx] || visited[idx]) continue;
+
+      const contour = traceBoundary(binary, visited, w, h, x, y);
+      if (contour.length > 12) contours.push(contour);
+    }
+  }
+
+  return contours;
+}
+
+const NEIGHBORS8 = [
+  [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1],
+];
+
+function traceBoundary(binary, visited, w, h, sx, sy) {
+  const points = [{ x: sx, y: sy }];
+  visited[sy * w + sx] = 1;
+  let x = sx;
+  let y = sy;
+  let dir = 0;
+  const start = { x: sx, y: sy };
+  let steps = 0;
+
+  while (steps < w * h) {
+    let found = false;
+    for (let i = 0; i < 8; i += 1) {
+      const nd = (dir + i) % 8;
+      const nx = x + NEIGHBORS8[nd][0];
+      const ny = y + NEIGHBORS8[nd][1];
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const ni = ny * w + nx;
+      if (binary[ni]) {
+        x = nx;
+        y = ny;
+        dir = (nd + 5) % 8;
+        if (!visited[ni]) {
+          visited[ni] = 1;
+          points.push({ x, y });
+        }
+        found = true;
+        break;
+      }
+    }
+    if (!found) break;
+    if (x === start.x && y === start.y && points.length > 8) break;
+    steps += 1;
+  }
+
+  return points;
+}
+
+function otsuThreshold(gray, invert = false) {
   const hist = new Uint32Array(256);
   for (let i = 0; i < gray.length; i += 1) hist[gray[i]] += 1;
 
@@ -85,12 +375,10 @@ function otsuThreshold(gray) {
     if (!wB) continue;
     const wF = total - wB;
     if (!wF) break;
-
     sumB += t * hist[t];
     const mB = sumB / wB;
     const mF = (sum - sumB) / wF;
     const variance = wB * wF * (mB - mF) ** 2;
-
     if (variance > maxVar) {
       maxVar = variance;
       threshold = t;
@@ -100,58 +388,8 @@ function otsuThreshold(gray) {
   return threshold;
 }
 
-function findContours(binary, w, h) {
-  const visited = new Uint8Array(binary.length);
-  const contours = [];
-
-  for (let y = 1; y < h - 1; y += 1) {
-    for (let x = 1; x < w - 1; x += 1) {
-      const idx = y * w + x;
-      if (!binary[idx] || visited[idx]) continue;
-      if (binary[idx - 1]) continue;
-
-      const contour = traceContour(binary, visited, w, h, x, y);
-      if (contour.length > 24) contours.push(contour);
-    }
-  }
-
-  return contours;
-}
-
-const NEIGHBORS = [
-  [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1],
-];
-
-function traceContour(binary, visited, w, h, sx, sy) {
-  const points = [];
-  const stack = [[sx, sy]];
-
-  while (stack.length) {
-    const [x, y] = stack.pop();
-    const idx = y * w + x;
-    if (x < 0 || y < 0 || x >= w || y >= h || visited[idx] || !binary[idx]) continue;
-
-    visited[idx] = 1;
-    points.push({ x, y });
-
-    for (const [dx, dy] of NEIGHBORS) {
-      stack.push([x + dx, y + dy]);
-    }
-  }
-
-  return downsampleContour(points, 80);
-}
-
-function downsampleContour(points, maxPoints) {
-  if (points.length <= maxPoints) return points;
-  const step = Math.floor(points.length / maxPoints);
-  const result = [];
-  for (let i = 0; i < points.length; i += step) result.push(points[i]);
-  return result;
-}
-
 function simplifyRDP(points, epsilon) {
-  if (points.length < 4) return points;
+  if (points.length < 3) return points;
 
   let dmax = 0;
   let index = 0;
@@ -200,8 +438,8 @@ function polygonPerimeter(pts) {
   return peri;
 }
 
-function isRectangle(pts) {
-  if (pts.length !== 4) return false;
+function isRectanglePoints(pts) {
+  if (pts.length !== 4) return pts.length >= 4 && pts.length <= 6;
 
   const angles = [];
   for (let i = 0; i < 4; i += 1) {
@@ -211,7 +449,7 @@ function isRectangle(pts) {
     angles.push(angleBetween(p1, p2, p3));
   }
 
-  return angles.every((a) => a > 60 && a < 120);
+  return angles.every((a) => a > 55 && a < 125);
 }
 
 function angleBetween(p1, p2, p3) {
@@ -222,7 +460,7 @@ function angleBetween(p1, p2, p3) {
   const dot = v1x * v2x + v1y * v2y;
   const mag1 = Math.hypot(v1x, v1y);
   const mag2 = Math.hypot(v2x, v2y);
-  if (!mag1 || !mag2) return 0;
+  if (!mag1 || !mag2) return 90;
   const cos = Math.max(-1, Math.min(1, dot / (mag1 * mag2)));
   return (Math.acos(cos) * 180) / Math.PI;
 }

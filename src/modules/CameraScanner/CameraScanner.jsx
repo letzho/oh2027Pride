@@ -1,28 +1,40 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SHAPE_ORDER, SHAPE_TARGETS } from '../../data/shapeProfiles';
-import { detectShapeFromFrame } from './shapeDetector';
+import { detectShapeFromFrame, preloadOpenCv } from './shapeDetector';
 import ARProfilePopup from '../ARProfilePopup';
 import styles from './CameraScanner.module.css';
 
-const HOLD_FRAMES = 8;
-const DETECT_EVERY = 3;
+const HOLD_FRAMES = 4;
 
 export default function CameraScanner({ onProfileSelect }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
   const rafRef = useRef(null);
+  const cvRef = useRef(null);
   const holdRef = useRef({ shape: null, count: 0 });
-  const pausedRef = useRef(false);
   const frameRef = useRef(0);
+  const popupOpenRef = useRef(false);
 
   const [cameraOn, setCameraOn] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [cvReady, setCvReady] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [detectedShape, setDetectedShape] = useState(null);
+  const [liveShape, setLiveShape] = useState(null);
   const [activePopup, setActivePopup] = useState(null);
   const [foundShapes, setFoundShapes] = useState([]);
+
+  useEffect(() => {
+    preloadOpenCv()
+      .then((cv) => {
+        cvRef.current = cv;
+        setCvReady(true);
+      })
+      .catch(() => {
+        /* fallback detector still works */
+      });
+  }, []);
 
   const stopCamera = useCallback(() => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -30,38 +42,44 @@ export default function CameraScanner({ onProfileSelect }) {
     streamRef.current = null;
     setCameraOn(false);
     setScanning(false);
+    setLiveShape(null);
   }, []);
 
   const runDetection = useCallback(() => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
 
-    if (!video || !canvas || video.readyState < 2 || pausedRef.current) {
+    if (!video || !canvas || video.readyState < 2) {
       rafRef.current = requestAnimationFrame(runDetection);
       return;
     }
 
     frameRef.current += 1;
 
-    if (frameRef.current % DETECT_EVERY === 0) {
+    if (frameRef.current % 2 === 0 && !popupOpenRef.current) {
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(video, 0, 0);
 
-      const shape = detectShapeFromFrame(canvas);
+      const shape = detectShapeFromFrame(canvas, cvRef.current);
 
-      if (shape && shape === holdRef.current.shape) {
-        holdRef.current.count += 1;
+      if (shape) {
+        setLiveShape(shape);
+        if (shape === holdRef.current.shape) {
+          holdRef.current.count += 1;
+        } else {
+          holdRef.current = { shape, count: 1 };
+        }
       } else {
-        holdRef.current = { shape, count: shape ? 1 : 0 };
+        setLiveShape(null);
+        holdRef.current = { shape: null, count: 0 };
       }
 
       if (holdRef.current.count >= HOLD_FRAMES && shape) {
-        setDetectedShape(shape);
         setFoundShapes((prev) => (prev.includes(shape) ? prev : [...prev, shape]));
         setActivePopup(SHAPE_TARGETS[shape]);
-        pausedRef.current = true;
+        popupOpenRef.current = true;
         holdRef.current = { shape: null, count: 0 };
       }
     }
@@ -109,9 +127,18 @@ export default function CameraScanner({ onProfileSelect }) {
 
   const dismissPopup = () => {
     setActivePopup(null);
-    setDetectedShape(null);
-    pausedRef.current = false;
+    setLiveShape(null);
+    popupOpenRef.current = false;
+    holdRef.current = { shape: null, count: 0 };
   };
+
+  const statusText = activePopup
+    ? null
+    : liveShape
+      ? `${SHAPE_TARGETS[liveShape].label} detected — hold steady…`
+      : cvReady
+        ? 'Scanning for shapes…'
+        : 'Scanning (enhanced CV loading…)';
 
   return (
     <section className={styles.scanner}>
@@ -128,7 +155,7 @@ export default function CameraScanner({ onProfileSelect }) {
       <div className={styles.shapeGuide}>
         {SHAPE_ORDER.map((id) => {
           const target = SHAPE_TARGETS[id];
-          const found = foundShapes.includes(id);
+          const found = foundShapes.includes(id) || liveShape === id;
           return (
             <div
               key={id}
@@ -167,13 +194,13 @@ export default function CameraScanner({ onProfileSelect }) {
               <span className={`${styles.corner} ${styles.bl}`} />
               <span className={`${styles.corner} ${styles.br}`} />
             </div>
-            <div className={styles.scanStatus}>
-              {scanning && !activePopup && (
-                <span className={styles.pulse}>
-                  {detectedShape ? `Detected: ${detectedShape}…` : 'Scanning for shapes…'}
+            {statusText && (
+              <div className={styles.scanStatus}>
+                <span className={`${styles.pulse} ${liveShape ? styles.detected : ''}`}>
+                  {statusText}
                 </span>
-              )}
-            </div>
+              </div>
+            )}
           </>
         )}
 
