@@ -1,0 +1,65 @@
+# ------------------------------------------------------------------
+# STUDENT PROFILE TEMPLATE
+#
+# How to add a student:
+#   1. Copy this whole _TEMPLATE folder and rename the copy, e.g. "tan-wei-ming".
+#      (Folders whose name starts with "_" are ignored, so this template
+#       never shows up in the app.)
+#   2. Put the student's photo in the new folder, named photo.jpg
+#      (photo.png / photo.webp also work). Square, about 800 x 800 px.
+#   3. Fill in the lines below and save the file as UTF-8 (Notepad does this).
+#
+# Rules:
+#   - Lines starting with # are notes and are ignored.
+#   - Each line is   key: value
+#   - Long text can carry on to the next line; it is joined to the line above.
+#   - To find the dot position, run the app and open  /?dots  in the browser,
+#     then click the spot on the mountain. It shows the exact "dot:" line.
+# ------------------------------------------------------------------
+
+name: Full Name
+title: e.g. Founder, ABC Pte Ltd
+
+# group decides the dot's colour and label on the mountain:
+#   budding  = green  (current students with early ideas)
+#   founders = red    (students / grads who started a company)
+#   alumni   = gold   (alumni with established ventures)
+group: budding
+
+# dot: percent across from the LEFT, percent down from the TOP of the poster
+dot: 50, 50
+
+quote: One sentence the student would say about their journey.
+lesson: One or two sentences: the key lesson they want to pass on.
+
+# --- The six journey stages. Fill in each one. --------------------
+
+[vision]
+year: 2024
+intro: One sentence: the problem they noticed.
+detail: Two or three sentences with more of the story.
+
+[idea]
+year: 2024
+intro: One sentence: the idea they came up with.
+detail: Two or three sentences with more of the story.
+
+[action]
+year: 2025
+intro: One sentence: the first thing they built or did.
+detail: Two or three sentences with more of the story.
+
+[challenge]
+year: 2025
+intro: One sentence: the hardest moment.
+detail: Two or three sentences on how they got through it.
+
+[growth]
+year: 2026
+intro: One sentence: how it started to grow.
+detail: Two or three sentences with more of the story.
+
+[impact]
+year: 2026
+intro: One sentence: the difference it makes today.
+detail: Two or three sentences with more of the story.

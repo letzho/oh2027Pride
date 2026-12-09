@@ -5,34 +5,32 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 1rem;
-  background: rgba(2, 6, 16, 0.55);
-  backdrop-filter: blur(4px);
-  animation: fadeIn 0.3s ease;
+  padding: 0.75rem;
+  background: #000;
+  animation: fadeIn 0.35s ease;
 }
 
 .card {
   position: relative;
   width: 100%;
   max-width: 320px;
-  padding: 1.25rem 1rem 1rem;
-  border: 1px solid var(--accent);
-  border-radius: 16px;
-  background: rgba(6, 12, 24, 0.95);
-  box-shadow: 0 0 30px var(--glow);
+  padding: 1rem 1rem 0.9rem;
+  border-radius: 18px;
+  background: transparent;
   text-align: center;
-  animation: slideUp 0.35s ease;
+  animation: rise 0.55s ease;
 }
 
 .closeBtn {
   position: absolute;
-  top: 0.6rem;
-  right: 0.6rem;
+  top: 0.15rem;
+  right: 0.15rem;
+  z-index: 2;
   width: 28px;
   height: 28px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 50%;
-  background: transparent;
+  background: rgba(0, 0, 0, 0.45);
   color: #f0f4ff;
   cursor: pointer;
   font-size: 0.85rem;
@@ -44,44 +42,79 @@
   gap: 0.4rem;
   padding: 0.3rem 0.7rem;
   border-radius: 20px;
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
   border: 1px solid var(--accent);
   font-size: 0.65rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--accent);
-  margin-bottom: 0.85rem;
+  margin-bottom: 0.35rem;
 }
 
-.avatarWrap {
+.stage3d {
+  height: 230px;
+  margin: 0 auto 0.35rem;
+  perspective: 900px;
+  perspective-origin: 50% 40%;
+}
+
+.rig {
   position: relative;
-  width: 100px;
-  height: 130px;
-  margin: 0 auto 0.75rem;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 2px solid var(--accent);
+  height: 100%;
+  transform-style: preserve-3d;
+  animation: hoverTurn 5.5s ease-in-out infinite;
+}
+
+.portrait {
+  position: absolute;
+  left: 50%;
+  top: 18px;
+  width: 132px;
+  height: 176px;
+  transform: translateX(-50%) translateZ(36px);
+  transform-style: preserve-3d;
+  border-radius: 14px;
 }
 
 .avatar {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: top center;
+  border-radius: 14px;
+  border: 2px solid var(--accent);
+  box-shadow:
+    0 18px 28px rgba(0, 0, 0, 0.55),
+    0 0 28px var(--glow);
 }
 
-.scanRing {
+.slab {
   position: absolute;
-  inset: -3px;
-  border: 2px solid var(--accent);
+  inset: 0;
   border-radius: 14px;
-  animation: ringPulse 2s ease-in-out infinite;
+  background: linear-gradient(160deg, #2a3144, #0b0f18 55%, #151922);
+  transform: translateZ(-14px);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.floorShadow {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  width: 120px;
+  height: 22px;
+  transform: translateX(-50%) rotateX(72deg);
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.85), transparent 70%);
+  filter: blur(1px);
 }
 
 .name {
-  font-size: 1.1rem;
+  font-size: 1.15rem;
   color: #f0f4ff;
   margin: 0 0 0.2rem;
+  text-shadow: 0 8px 18px rgba(0, 0, 0, 0.65);
 }
 
 .role {
@@ -89,15 +122,40 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--accent);
-  margin: 0 0 0.6rem;
+  margin: 0 0 0.55rem;
+}
+
+.crest {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 50% 40%, #3a3018 0%, #120e08 72%);
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 18px 28px rgba(0, 0, 0, 0.55), 0 0 28px var(--glow);
+}
+
+.crestMark {
+  position: relative;
+  z-index: 1;
+  font-size: 4.2rem;
+  line-height: 1;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.45));
+}
+
+.infoText {
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: rgba(236, 228, 206, 0.92);
+  margin: 0;
 }
 
 .quote {
   font-size: 0.75rem;
   font-style: italic;
   line-height: 1.45;
-  color: rgba(220, 230, 255, 0.7);
-  margin: 0 0 1rem;
+  color: rgba(220, 230, 255, 0.78);
+  margin: 0 0 0.85rem;
 }
 
 .enterBtn {
@@ -110,7 +168,7 @@
   font-size: 0.8rem;
   letter-spacing: 0.06em;
   cursor: pointer;
-  box-shadow: 0 0 16px var(--glow);
+  box-shadow: 0 10px 24px var(--glow);
 }
 
 @keyframes fadeIn {
@@ -118,12 +176,12 @@
   to { opacity: 1; }
 }
 
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(28px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-@keyframes ringPulse {
-  0%, 100% { opacity: 0.5; }
-  50% { opacity: 1; }
+@keyframes hoverTurn {
+  0%, 100% { transform: rotateY(-16deg) rotateX(8deg) translateY(0); }
+  50% { transform: rotateY(16deg) rotateX(4deg) translateY(-12px); }
 }

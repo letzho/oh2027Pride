@@ -1,0 +1,46 @@
+# SAMPLE STUDENT (placeholder). Replace with a real student, or delete this folder.
+# Format notes: see students/_TEMPLATE/profile.txt
+
+name: Arjun Patel
+title: Founder & Entrepreneur
+group: founders
+dot: 47.1, 34.9
+
+quote: Every great business starts with a simple question: What if I could make this better?
+lesson: Success is not about having all the answers — it is about having the courage to start and the persistence to keep going.
+
+[vision]
+year: 2016
+title: The Vision
+intro: While working at a tech company, Arjun noticed small businesses struggling with digital tools.
+detail: He saw shop owners spending hours on manual bookkeeping and losing customers because they had no online presence. That gap became his calling.
+
+[idea]
+year: 2016
+title: The Idea
+intro: Arjun imagined a simple platform that could empower any business owner.
+detail: No coding required — just drag, drop, and launch. He sketched wireframes on napkins during lunch breaks, refining the concept night after night.
+
+[action]
+year: 2017
+title: The Action
+intro: With savings and no team, Arjun built the first prototype in his bedroom.
+detail: He learned to code from YouTube tutorials, stayed up until 3 AM debugging, and launched a bare-bones MVP to ten local shop owners.
+
+[challenge]
+year: 2018
+title: The Challenge
+intro: Investors said no. Money ran low. Burnout hit hard.
+detail: Three accelerator rejections, a co-founder who left, and months of zero revenue tested every ounce of his resolve — but he kept shipping.
+
+[growth]
+year: 2019
+title: The Growth
+intro: Users loved the product. Word spread. A community formed.
+detail: Organic referrals doubled monthly sign-ups. A seed round finally closed, and the team grew from one to twelve passionate builders.
+
+[impact]
+year: 2024
+title: The Impact
+intro: Today, Arjun's platform helps thousands of businesses thrive online.
+detail: From hawker stalls to boutique brands, his tools have generated millions in revenue for small business owners across the region.

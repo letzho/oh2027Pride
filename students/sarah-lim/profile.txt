@@ -1,0 +1,46 @@
+# SAMPLE STUDENT (placeholder). Replace with a real student, or delete this folder.
+# Format notes: see students/_TEMPLATE/profile.txt
+
+name: Sarah Lim
+title: Social Entrepreneur
+group: budding
+dot: 13.6, 82.9
+
+quote: When you build with purpose, profit and impact stop being opposites — they become partners.
+lesson: Empathy is your greatest business tool. Understand people deeply, and the right solution will reveal itself.
+
+[vision]
+year: 2017
+title: The Vision
+intro: Sarah saw talented women in rural communities with no access to global markets.
+detail: Handcrafted goods sat unsold in villages while urban consumers searched for authentic, sustainable products online.
+
+[idea]
+year: 2017
+title: The Idea
+intro: A digital marketplace bridging artisans directly to conscious consumers.
+detail: Fair prices, transparent sourcing, and stories behind every product — she envisioned commerce that uplifted makers, not middlemen.
+
+[action]
+year: 2018
+title: The Action
+intro: Sarah quit her corporate job and travelled to three villages to onboard the first artisans.
+detail: She photographed products on her phone, built a simple storefront, and shipped the first international order from her living room.
+
+[challenge]
+year: 2019
+title: The Challenge
+intro: Shipping delays, quality inconsistency, and cultural barriers tested her mission.
+detail: A batch of damaged goods triggered refunds she could barely afford. She invested in training programmes and local quality hubs instead of giving up.
+
+[growth]
+year: 2021
+title: The Growth
+intro: Featured in major media, the platform grew to 500 artisan partners.
+detail: Revenue tripled year-over-year. Sarah opened regional offices and launched a fellowship programme for young women entrepreneurs.
+
+[impact]
+year: 2025
+title: The Impact
+intro: Over 3,000 women now earn sustainable incomes through her marketplace.
+detail: Schools and healthcare have been funded in partner villages. Sarah's model is now studied as a blueprint for inclusive digital commerce.

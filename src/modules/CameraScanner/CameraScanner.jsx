@@ -1,90 +1,176 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SHAPE_ORDER, SHAPE_TARGETS } from '../../data/shapeProfiles';
-import { detectShapeFromFrame, preloadOpenCv } from './shapeDetector';
+import { Vector3 } from 'three';
+import { HOTSPOTS, posterPoint } from '../../data/hotspots';
 import ARProfilePopup from '../ARProfilePopup';
 import styles from './CameraScanner.module.css';
 
-const HOLD_FRAMES = 4;
+const HOLD_FRAMES = 10;
+const AIM_RADIUS = 56;
+const TARGET_SRC = '/targets/mountain.mind';
+
+const cameraErrorMessage = (err) => {
+  if (!window.isSecureContext) {
+    return 'The camera is blocked on http://. On your phone, open the https:// address from the dev server and continue past the certificate warning.';
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    return 'This browser cannot open the camera. Use Safari or Chrome, and open the https:// address.';
+  }
+  if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+    return 'Camera access denied. Allow the camera for this site in the browser settings, then try again.';
+  }
+  if (err?.name === 'NotFoundError' || err?.name === 'OverconstrainedError') {
+    return 'No camera was found on this phone.';
+  }
+  if (err?.name === 'NotReadableError') {
+    return 'The camera is already in use by another app. Close it, then try again.';
+  }
+  return 'Could not start the scanner. Allow the camera, then point it at the mountain poster.';
+};
+
+const openCameraPreview = async () => {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    const error = new Error(cameraErrorMessage());
+    error.name = 'SecurityError';
+    throw error;
+  }
+
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' } },
+    });
+  } catch (err) {
+    if (err?.name === 'OverconstrainedError' || err?.name === 'NotFoundError') {
+      return navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+    }
+    throw err;
+  }
+};
+
+const projectHotspot = (hotspot, anchor, camera, width, height) => {
+  if (!anchor?.visible || !width || !height) return null;
+
+  const local = posterPoint(hotspot);
+  const point = new Vector3(local.x, local.y, local.z);
+  point.applyMatrix4(anchor.group.matrix);
+  point.project(camera);
+
+  if (point.z < -1 || point.z > 1) return null;
+
+  return {
+    x: (point.x * 0.5 + 0.5) * width,
+    y: (-point.y * 0.5 + 0.5) * height,
+  };
+};
 
 export default function CameraScanner({ onProfileSelect }) {
-  const videoRef = useRef(null);
-  const canvasRef = useRef(null);
-  const streamRef = useRef(null);
+  const stageRef = useRef(null);
+  const sessionRef = useRef(null);
   const rafRef = useRef(null);
-  const cvRef = useRef(null);
-  const holdRef = useRef({ shape: null, count: 0 });
-  const frameRef = useRef(0);
+  const holdRef = useRef({ id: null, count: 0 });
   const popupOpenRef = useRef(false);
+  const pinsKeyRef = useRef('');
+  const trackedRef = useRef(false);
+  const aimIdRef = useRef(null);
 
   const [cameraOn, setCameraOn] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [cvReady, setCvReady] = useState(false);
-  const [scanning, setScanning] = useState(false);
-  const [liveShape, setLiveShape] = useState(null);
+  const [tracked, setTracked] = useState(false);
+  const [pins, setPins] = useState([]);
+  const [aiming, setAiming] = useState(null);
   const [activePopup, setActivePopup] = useState(null);
-  const [foundShapes, setFoundShapes] = useState([]);
+  const [foundIds, setFoundIds] = useState([]);
 
-  useEffect(() => {
-    preloadOpenCv()
-      .then((cv) => {
-        cvRef.current = cv;
-        setCvReady(true);
-      })
-      .catch(() => {
-        /* fallback detector still works */
-      });
-  }, []);
+  const stopLoop = () => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
+  };
 
   const stopCamera = useCallback(() => {
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
+    stopLoop();
+    const session = sessionRef.current;
+    sessionRef.current = null;
+    if (session) {
+      try {
+        session.mindar.stop();
+      } catch {
+        /* camera already released */
+      }
+      session.mindar.renderer?.dispose?.();
+    }
+    if (stageRef.current) stageRef.current.replaceChildren();
     setCameraOn(false);
-    setScanning(false);
-    setLiveShape(null);
+    pinsKeyRef.current = '';
+    trackedRef.current = false;
+    aimIdRef.current = null;
+    setTracked(false);
+    setPins([]);
+    setAiming(null);
   }, []);
 
-  const runDetection = useCallback(() => {
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
+  const runLoop = useCallback(() => {
+    const session = sessionRef.current;
+    const stage = stageRef.current;
 
-    if (!video || !canvas || video.readyState < 2) {
-      rafRef.current = requestAnimationFrame(runDetection);
-      return;
-    }
+    if (session && stage) {
+      const { mindar, anchor } = session;
+      const width = stage.clientWidth;
+      const height = stage.clientHeight;
+      const visible = Boolean(anchor.visible);
 
-    frameRef.current += 1;
+      const nextPins = HOTSPOTS.map((hotspot) => {
+        const pos = projectHotspot(hotspot, anchor, mindar.camera, width, height);
+        const label = hotspot.profile?.name ?? hotspot.info?.title ?? hotspot.label;
+        return pos ? { id: hotspot.id, color: hotspot.color, label, ...pos } : null;
+      }).filter(Boolean);
 
-    if (frameRef.current % 2 === 0 && !popupOpenRef.current) {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(video, 0, 0);
-
-      const shape = detectShapeFromFrame(canvas, cvRef.current);
-
-      if (shape) {
-        setLiveShape(shape);
-        if (shape === holdRef.current.shape) {
-          holdRef.current.count += 1;
-        } else {
-          holdRef.current = { shape, count: 1 };
+      let best = null;
+      let bestDist = AIM_RADIUS;
+      const cx = width / 2;
+      const cy = height / 2;
+      for (const pin of nextPins) {
+        const dist = Math.hypot(pin.x - cx, pin.y - cy);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = HOTSPOTS.find((hotspot) => hotspot.id === pin.id) ?? null;
         }
-      } else {
-        setLiveShape(null);
-        holdRef.current = { shape: null, count: 0 };
       }
 
-      if (holdRef.current.count >= HOLD_FRAMES && shape) {
-        setFoundShapes((prev) => (prev.includes(shape) ? prev : [...prev, shape]));
-        setActivePopup(SHAPE_TARGETS[shape]);
-        popupOpenRef.current = true;
-        holdRef.current = { shape: null, count: 0 };
+      const aimedId = best?.id ?? null;
+      const decorated = nextPins.map((pin) => ({ ...pin, aimed: pin.id === aimedId }));
+      const pinKey = decorated.map((pin) => `${pin.id}:${Math.round(pin.x)}:${Math.round(pin.y)}:${pin.aimed ? 1 : 0}`).join('|');
+      if (pinKey !== pinsKeyRef.current) {
+        pinsKeyRef.current = pinKey;
+        setPins(decorated);
+      }
+      if (visible !== trackedRef.current) {
+        trackedRef.current = visible;
+        setTracked(visible);
+      }
+
+      if (!popupOpenRef.current) {
+        if (aimedId !== aimIdRef.current) {
+          aimIdRef.current = aimedId;
+          setAiming(best);
+        }
+        if (best) {
+          if (holdRef.current.id === best.id) holdRef.current.count += 1;
+          else holdRef.current = { id: best.id, count: 1 };
+
+          if (holdRef.current.count >= HOLD_FRAMES) {
+            setFoundIds((prev) => (prev.includes(best.id) ? prev : [...prev, best.id]));
+            setActivePopup(best);
+            popupOpenRef.current = true;
+            holdRef.current = { id: null, count: 0 };
+          }
+        } else {
+          holdRef.current = { id: null, count: 0 };
+        }
       }
     }
 
-    rafRef.current = requestAnimationFrame(runDetection);
+    rafRef.current = requestAnimationFrame(runLoop);
   }, []);
 
   const startCamera = useCallback(async () => {
@@ -92,31 +178,31 @@ export default function CameraScanner({ onProfileSelect }) {
     setLoading(true);
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false,
+      const preview = await openCameraPreview();
+      preview.getTracks().forEach((track) => track.stop());
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      const { MindARThree } = await import('mind-ar/dist/mindar-image-three.prod.js');
+      const mindar = new MindARThree({
+        container: stageRef.current,
+        imageTargetSrc: TARGET_SRC,
+        uiLoading: 'no',
+        uiScanning: 'no',
+        uiError: 'no',
       });
-
-      streamRef.current = stream;
-      const video = videoRef.current;
-      video.srcObject = stream;
-      await video.play();
-
+      const anchor = mindar.addAnchor(0);
+      sessionRef.current = { mindar, anchor };
+      await mindar.start();
       setCameraOn(true);
-      setScanning(true);
-      holdRef.current = { shape: null, count: 0 };
-      frameRef.current = 0;
-      rafRef.current = requestAnimationFrame(runDetection);
+      holdRef.current = { id: null, count: 0 };
+      rafRef.current = requestAnimationFrame(runLoop);
     } catch (err) {
-      setError(
-        err.name === 'NotAllowedError'
-          ? 'Camera access denied. Please allow camera permission in your browser settings.'
-          : err.message || 'Could not start camera.',
-      );
+      stopCamera();
+      setError(cameraErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [runDetection]);
+  }, [runLoop, stopCamera]);
 
   useEffect(() => () => stopCamera(), [stopCamera]);
 
@@ -127,87 +213,93 @@ export default function CameraScanner({ onProfileSelect }) {
 
   const dismissPopup = () => {
     setActivePopup(null);
-    setLiveShape(null);
+    aimIdRef.current = null;
+    setAiming(null);
     popupOpenRef.current = false;
-    holdRef.current = { shape: null, count: 0 };
+    holdRef.current = { id: null, count: 0 };
   };
 
   const statusText = activePopup
     ? null
-    : liveShape
-      ? `${SHAPE_TARGETS[liveShape].label} detected — hold steady…`
-      : cvReady
-        ? 'Scanning for shapes…'
-        : 'Scanning (enhanced CV loading…)';
+    : aiming
+      ? `${aiming.profile?.name ?? aiming.info?.title} — hold steady`
+      : tracked
+        ? 'Mountain locked — aim the circle at a light'
+        : cameraOn
+          ? 'Point at the PRIDE mountain'
+          : null;
 
   return (
     <section className={styles.scanner}>
       <header className={styles.header}>
-        <p className={styles.eyebrow}>WebAR Shape Scanner</p>
+        <p className={styles.eyebrow}>WebAR Mountain</p>
         <h1 className={styles.title}>
-          Scan a Shape, <span className={styles.highlight}>Meet a Founder</span>
+          Aim at a light, <span className={styles.highlight}>meet a founder</span>
         </h1>
         <p className={styles.subtitle}>
-          Point your camera at a triangle, rectangle, or circle to unlock an AR entrepreneurship journey
+          Turn the camera on the PRIDE mountain. Rest the circle on a glowing dot, or on the lion, and hold steady.
         </p>
       </header>
 
       <div className={styles.shapeGuide}>
-        {SHAPE_ORDER.map((id) => {
-          const target = SHAPE_TARGETS[id];
-          const found = foundShapes.includes(id) || liveShape === id;
+        {HOTSPOTS.map((hotspot) => {
+          const found = foundIds.includes(hotspot.id) || aiming?.id === hotspot.id;
           return (
             <div
-              key={id}
+              key={hotspot.id}
               className={`${styles.shapeCard} ${found ? styles.shapeFound : ''}`}
-              style={{ '--shape-color': target.color }}
+              style={{ '--shape-color': hotspot.color }}
             >
-              <span className={styles.shapeIcon}>{target.icon}</span>
-              <strong>{target.label}</strong>
-              <span className={styles.shapeName}>{target.profile.name}</span>
+              <span className={styles.shapeIcon}>{hotspot.icon}</span>
+              <strong>{hotspot.label}</strong>
+              <span className={styles.shapeName}>{hotspot.profile?.name ?? hotspot.info?.title}</span>
             </div>
           );
         })}
       </div>
 
       <div className={styles.viewfinder}>
+        <div ref={stageRef} className={styles.stage} />
+
         {!cameraOn && (
           <div className={styles.placeholder}>
-            <span className={styles.camIcon}>📷</span>
-            <p>Camera off — tap the button below to start scanning</p>
+            <p className={styles.caption}>Camera off. Turn it on, then aim at the mountain poster.</p>
           </div>
         )}
 
-        <video
-          ref={videoRef}
-          className={`${styles.video} ${cameraOn ? styles.videoLive : ''}`}
-          playsInline
-          muted
-        />
-        <canvas ref={canvasRef} className={styles.hiddenCanvas} />
-
         {cameraOn && (
-          <>
-            <div className={styles.scanOverlay}>
-              <span className={`${styles.corner} ${styles.tl}`} />
-              <span className={`${styles.corner} ${styles.tr}`} />
-              <span className={`${styles.corner} ${styles.bl}`} />
-              <span className={`${styles.corner} ${styles.br}`} />
-            </div>
+          <div className={styles.hud}>
+            <div className={`${styles.reticle} ${aiming ? styles.reticleLocked : ''}`} />
+            {pins.map((pin) => (
+              <div
+                key={pin.id}
+                className={`${styles.pin} ${pin.aimed ? styles.pinAimed : ''}`}
+                style={{ left: pin.x, top: pin.y, '--pin': pin.color }}
+              >
+                {pin.aimed && (
+                  <>
+                    <span className={styles.flow} />
+                    <span className={`${styles.flow} ${styles.flowDelay}`} />
+                    <span className={`${styles.flow} ${styles.flowDelay2}`} />
+                    <span className={styles.pinLabel}>{pin.label}</span>
+                  </>
+                )}
+              </div>
+            ))}
             {statusText && (
               <div className={styles.scanStatus}>
-                <span className={`${styles.pulse} ${liveShape ? styles.detected : ''}`}>
+                <span className={`${styles.pulse} ${tracked ? styles.detected : ''}`}>
                   {statusText}
                 </span>
               </div>
             )}
-          </>
+          </div>
         )}
 
         {activePopup && (
           <ARProfilePopup
             target={activePopup}
-            onEnter={() => handleEnterJourney(activePopup.profile)}
+            onEnter={activePopup.profile ? () => handleEnterJourney(activePopup.profile) : undefined}
             onClose={dismissPopup}
           />
         )}
@@ -218,11 +310,11 @@ export default function CameraScanner({ onProfileSelect }) {
       <div className={styles.controls}>
         {!cameraOn ? (
           <button type="button" className={styles.camBtn} onClick={startCamera} disabled={loading}>
-            {loading ? 'Starting camera…' : '▶ Turn On Camera'}
+            {loading ? 'Starting camera…' : 'Turn on camera'}
           </button>
         ) : (
           <button type="button" className={styles.stopBtn} onClick={stopCamera}>
-            ■ Stop Camera
+            Stop camera
           </button>
         )}
       </div>

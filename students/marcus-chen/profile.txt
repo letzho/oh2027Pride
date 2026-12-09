@@ -1,0 +1,46 @@
+# SAMPLE STUDENT (placeholder). Replace with a real student, or delete this folder.
+# Format notes: see students/_TEMPLATE/profile.txt
+
+name: Marcus Chen
+title: Tech Innovator & CEO
+group: alumni
+dot: 64.1, 12.4
+
+quote: Innovation happens when you stop accepting "that's how it's always been done."
+lesson: The best founders listen first, build second, and never stop learning from the people they serve.
+
+[vision]
+year: 2015
+title: The Vision
+intro: Marcus watched his parents' restaurant waste food every night while neighbours went hungry.
+detail: He dreamed of a smart system that could match surplus meals with people who needed them — technology in service of community.
+
+[idea]
+year: 2015
+title: The Idea
+intro: A mobile app connecting restaurants with food banks in real time.
+detail: He mapped the entire supply chain on a whiteboard, identifying every friction point between kitchen surplus and hungry families.
+
+[action]
+year: 2016
+title: The Action
+intro: Marcus coded the first version during university breaks.
+detail: He personally delivered the first fifty meals on his bicycle, gathering feedback from every restaurant owner and recipient along the way.
+
+[challenge]
+year: 2017
+title: The Challenge
+intro: Health regulations, logistics failures, and sceptical partners nearly ended the project.
+detail: A spoiled delivery batch cost him his savings. He rebuilt the cold-chain process from scratch and earned trust one partner at a time.
+
+[growth]
+year: 2020
+title: The Growth
+intro: Pandemic demand surged. Partnerships scaled across the city.
+detail: Major food chains signed on. Impact investors noticed. Marcus expanded operations to three cities within eighteen months.
+
+[impact]
+year: 2025
+title: The Impact
+intro: Over 2 million meals rescued and delivered to families in need.
+detail: His platform now operates in six countries, cutting food waste by 40% for partner restaurants while feeding communities daily.
