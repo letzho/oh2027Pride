@@ -3,8 +3,7 @@
 
 name: Marcus Chen
 title: Tech Innovator & CEO
-group: alumni
-dot: 64.1, 12.4
+dot: A2
 
 quote: Innovation happens when you stop accepting "that's how it's always been done."
 lesson: The best founders listen first, build second, and never stop learning from the people they serve.

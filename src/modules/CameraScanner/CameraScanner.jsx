@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Vector3 } from 'three';
-import { HOTSPOTS, posterPoint } from '../../data/hotspots';
+import { HOTSPOTS, ZONE_MARKERS, posterPoint } from '../../data/hotspots';
 import ARProfilePopup from '../ARProfilePopup';
 import styles from './CameraScanner.module.css';
 
@@ -47,10 +47,10 @@ const openCameraPreview = async () => {
   }
 };
 
-const projectHotspot = (hotspot, anchor, camera, width, height) => {
+const projectHotspot = (target, anchor, camera, width, height) => {
   if (!anchor?.visible || !width || !height) return null;
 
-  const local = posterPoint(hotspot);
+  const local = posterPoint(target);
   const point = new Vector3(local.x, local.y, local.z);
   point.applyMatrix4(anchor.group.matrix);
   point.project(camera);
@@ -78,6 +78,7 @@ export default function CameraScanner({ onProfileSelect }) {
   const [error, setError] = useState(null);
   const [tracked, setTracked] = useState(false);
   const [pins, setPins] = useState([]);
+  const [zones, setZones] = useState([]);
   const [aiming, setAiming] = useState(null);
   const [activePopup, setActivePopup] = useState(null);
   const [foundIds, setFoundIds] = useState([]);
@@ -106,6 +107,7 @@ export default function CameraScanner({ onProfileSelect }) {
     aimIdRef.current = null;
     setTracked(false);
     setPins([]);
+    setZones([]);
     setAiming(null);
   }, []);
 
@@ -139,10 +141,19 @@ export default function CameraScanner({ onProfileSelect }) {
 
       const aimedId = best?.id ?? null;
       const decorated = nextPins.map((pin) => ({ ...pin, aimed: pin.id === aimedId }));
-      const pinKey = decorated.map((pin) => `${pin.id}:${Math.round(pin.x)}:${Math.round(pin.y)}:${pin.aimed ? 1 : 0}`).join('|');
+      const nextZones = ZONE_MARKERS.map((zone) => {
+        const pos = projectHotspot(zone, anchor, mindar.camera, width, height);
+        return pos ? { ...zone, ...pos } : null;
+      }).filter(Boolean);
+
+      const pinKey = [
+        ...decorated.map((pin) => `${pin.id}:${Math.round(pin.x)}:${Math.round(pin.y)}:${pin.aimed ? 1 : 0}`),
+        ...nextZones.map((zone) => `${zone.id}:${Math.round(zone.x)}:${Math.round(zone.y)}`),
+      ].join('|');
       if (pinKey !== pinsKeyRef.current) {
         pinsKeyRef.current = pinKey;
         setPins(decorated);
+        setZones(nextZones);
       }
       if (visible !== trackedRef.current) {
         trackedRef.current = visible;
@@ -224,7 +235,7 @@ export default function CameraScanner({ onProfileSelect }) {
     : aiming
       ? `${aiming.profile?.name ?? aiming.info?.title} — hold steady`
       : tracked
-        ? 'Mountain locked — aim the circle at a light'
+        ? 'Mountain locked — aim the circle at a white dot'
         : cameraOn
           ? 'Point at the PRIDE mountain'
           : null;
@@ -237,7 +248,7 @@ export default function CameraScanner({ onProfileSelect }) {
           Aim at a light, <span className={styles.highlight}>meet a founder</span>
         </h1>
         <p className={styles.subtitle}>
-          Turn the camera on the PRIDE mountain. Rest the circle on a glowing dot, or on the lion, and hold steady.
+          Turn the camera on the PRIDE mountain. Rest the circle on a small white dot to meet a student, or on the lion, and hold steady.
         </p>
       </header>
 
@@ -270,6 +281,16 @@ export default function CameraScanner({ onProfileSelect }) {
         {cameraOn && (
           <div className={styles.hud}>
             <div className={`${styles.reticle} ${aiming ? styles.reticleLocked : ''}`} />
+            {zones.map((zone) => (
+              <div
+                key={zone.id}
+                className={styles.zone}
+                style={{ left: zone.x, top: zone.y, '--neon': zone.color }}
+              >
+                <span className={styles.zoneRing} />
+                <span className={styles.neonText}>{zone.text}</span>
+              </div>
+            ))}
             {pins.map((pin) => (
               <div
                 key={pin.id}

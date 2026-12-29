@@ -13,21 +13,20 @@
 #   - Lines starting with # are notes and are ignored.
 #   - Each line is   key: value
 #   - Long text can carry on to the next line; it is joined to the line above.
-#   - To find the dot position, run the app and open  /?dots  in the browser,
-#     then click the spot on the mountain. It shows the exact "dot:" line.
+#   - To choose a dot, run the app and open  /?dots  in the browser.
+#     It shows every white dot's ID, and which ones are already taken.
 # ------------------------------------------------------------------
 
 name: Full Name
 title: e.g. Founder, ABC Pte Ltd
 
-# group decides the dot's colour and label on the mountain:
-#   budding  = green  (current students with early ideas)
-#   founders = red    (students / grads who started a company)
-#   alumni   = gold   (alumni with established ventures)
-group: budding
-
-# dot: percent across from the LEFT, percent down from the TOP of the poster
-dot: 50, 50
+# dot: which small white dot on the poster belongs to this student.
+#   A1-A3   = Alumni   (gold, top of the mountain)
+#   F1-F8   = Founders (red, middle)
+#   B1-B16  = Budding  (green, bottom)
+# The letter sets the zone, so no separate group line is needed.
+# Open /?dots in the app to see every dot's ID and which ones are free.
+dot: B1
 
 quote: One sentence the student would say about their journey.
 lesson: One or two sentences: the key lesson they want to pass on.

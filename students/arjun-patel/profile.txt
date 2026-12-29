@@ -3,8 +3,7 @@
 
 name: Arjun Patel
 title: Founder & Entrepreneur
-group: founders
-dot: 47.1, 34.9
+dot: F4
 
 quote: Every great business starts with a simple question: What if I could make this better?
 lesson: Success is not about having all the answers — it is about having the courage to start and the persistence to keep going.

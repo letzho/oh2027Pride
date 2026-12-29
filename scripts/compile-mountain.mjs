@@ -10,7 +10,7 @@ const tf = await import('@tensorflow/tfjs');
 const { OfflineCompiler } = await import('../node_modules/mind-ar/src/image-target/offline-compiler.js');
 
 const root = process.cwd();
-const source = path.join(root, 'mountain2.jpeg');
+const source = path.join(root, process.argv[2] ?? 'mountain3.JPG');
 const outDir = path.join(root, 'public', 'targets');
 const mindPath = path.join(outDir, 'mountain.mind');
 const jpegPath = path.join(outDir, 'mountain.jpeg');

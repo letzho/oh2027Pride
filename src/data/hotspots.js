@@ -1,7 +1,7 @@
 import { GROUPS, students } from './students';
+import { LION, POSTER_ASPECT, ZONE_MARKERS } from './poster';
 
-/** mountain2.jpeg is 1445×1089. MindAR local Y is up, in units of image width. */
-export const POSTER_ASPECT = 1089 / 1445;
+export { POSTER_ASPECT, ZONE_MARKERS };
 
 const prideText =
   'PRIDE nurtures students through innovation, entrepreneurship and real-world learning. Celebrating their journey from budding ideas to founders and alumni impact.';
@@ -12,8 +12,7 @@ const PRIDE_HOTSPOT = {
   label: 'The PRIDE',
   icon: '🦁',
   color: '#c9a227',
-  x: 0.117,
-  y: 0.161,
+  ...LION,
   kind: 'info',
   info: {
     title: 'The PRIDE',
@@ -22,7 +21,7 @@ const PRIDE_HOTSPOT = {
   },
 };
 
-/** One dot per student folder in /students, plus the PRIDE lion. */
+/** Aimable points: the PRIDE lion plus one white dot per student folder. */
 export const HOTSPOTS = [
   PRIDE_HOTSPOT,
   ...students.map(({ groupId, dot, profile }) => ({
@@ -31,12 +30,14 @@ export const HOTSPOTS = [
     ...GROUPS[groupId],
     x: dot.x,
     y: dot.y,
+    slot: dot.slot,
     profile,
   })),
 ];
 
-export const posterPoint = (hotspot) => ({
-  x: hotspot.x - 0.5,
-  y: (0.5 - hotspot.y) * POSTER_ASPECT,
+/** Poster fraction (0–1, origin top left) to MindAR anchor space (centre origin, Y up). */
+export const posterPoint = (point) => ({
+  x: point.x - 0.5,
+  y: (0.5 - point.y) * POSTER_ASPECT,
   z: 0,
 });

@@ -3,8 +3,7 @@
 
 name: Sarah Lim
 title: Social Entrepreneur
-group: budding
-dot: 13.6, 82.9
+dot: B1
 
 quote: When you build with purpose, profit and impact stop being opposites — they become partners.
 lesson: Empathy is your greatest business tool. Understand people deeply, and the right solution will reveal itself.

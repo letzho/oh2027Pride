@@ -1,4 +1,5 @@
 import { STAGE_ORDER, STAGE_META } from './journeyStages';
+import { getSlot, SLOT_GROUP } from './poster';
 
 /**
  * Students are loaded at build time from /students/<folder>/profile.txt
@@ -57,10 +58,15 @@ export const parseProfileText = (raw) => {
   return result;
 };
 
+/** "F3" picks a white dot on the poster; "47, 35" is a free position in percent. */
 const parseDot = (value) => {
-  const nums = (value ?? '').split(/[,\s]+/).filter(Boolean).map(Number);
+  const text = (value ?? '').trim();
+  const found = /^[A-Za-z]\d+$/.test(text) ? getSlot(text) : null;
+  if (found) return { x: found.x, y: found.y, slot: found.id, group: SLOT_GROUP[found.id[0]] };
+
+  const nums = text.split(/[,\s]+/).filter(Boolean).map(Number);
   if (nums.length !== 2 || nums.some((n) => !Number.isFinite(n) || n < 0 || n > 100)) return null;
-  return { x: nums[0] / 100, y: nums[1] / 100 };
+  return { x: nums[0] / 100, y: nums[1] / 100, slot: null, group: null };
 };
 
 const pickPhoto = (folder) => {
@@ -75,9 +81,9 @@ const buildStudent = (folder, raw) => {
 
   if (!data.name) problems.push('missing "name:"');
   const dot = parseDot(data.dot);
-  if (!dot) problems.push('"dot:" must be two numbers from 0 to 100, e.g. dot: 47, 35');
-  const groupId = (data.group ?? '').toLowerCase();
-  if (!GROUPS[groupId]) problems.push(`"group:" must be one of ${Object.keys(GROUPS).join(', ')}`);
+  if (!dot) problems.push('"dot:" must be a white-dot ID such as F3 (see the /?dots page)');
+  const groupId = dot?.group ?? (data.group ?? '').toLowerCase();
+  if (dot && !GROUPS[groupId]) problems.push(`"group:" must be one of ${Object.keys(GROUPS).join(', ')}`);
   const image = pickPhoto(folder);
   if (!image) problems.push('no photo found (add photo.jpg to the folder)');
 
@@ -111,11 +117,22 @@ const buildStudent = (folder, raw) => {
   };
 };
 
+const takenSlots = new Map();
+
 const results = Object.entries(texts)
   .map(([file, raw]) => ({ folder: folderOf(file), raw }))
   .filter(({ folder }) => !folder.startsWith('_'))
   .sort((a, b) => a.folder.localeCompare(b.folder))
-  .map(({ folder, raw }) => buildStudent(folder, raw));
+  .map(({ folder, raw }) => buildStudent(folder, raw))
+  .map((result) => {
+    const slot = result.dot?.slot;
+    if (!slot || result.problems.length) return result;
+    if (takenSlots.has(slot)) {
+      return { folder: result.folder, problems: [`dot ${slot} is already used by "${takenSlots.get(slot)}"`] };
+    }
+    takenSlots.set(slot, result.folder);
+    return result;
+  });
 
 /** Folders that could not be loaded, with the reasons. Shown on the /?dots page. */
 export const studentProblems = results.filter((r) => r.problems.length);
